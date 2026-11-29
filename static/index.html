@@ -1,0 +1,969 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Compare Model</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --panel: #ffffff; --text: #1b1f24; --muted: #5f6b7a; --border: #dde2e8;
+    --accent: #2f6fde; --accent-text: #ffffff; --soft: #eef3fc;
+    --ok: #1f8a4c; --ok-soft: #e4f4ea; --warn: #a86400; --warn-soft: #fbf0dc; --bad: #c0392b; --bad-soft: #fbe7e5;
+    --code: #f1f3f6;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #12151a; --panel: #1a1e25; --text: #e6e9ee; --muted: #9aa5b4; --border: #2c323c;
+      --accent: #6b9cff; --accent-text: #0d1117; --soft: #1f2a3d;
+      --ok: #5cc98a; --ok-soft: #173325; --warn: #e3a64a; --warn-soft: #3a2c14; --bad: #ef7d70; --bad-soft: #3b1c19;
+      --code: #222831;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+    font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  header { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+    padding: 14px 20px; border-bottom: 1px solid var(--border); background: var(--panel); }
+  h1 { font-size: 18px; margin: 0; }
+  h2 { font-size: 15px; margin: 0 0 10px; }
+  .muted { color: var(--muted); }
+  .small { font-size: 12px; }
+  #credit { font-size: 13px; }
+  nav { display: flex; gap: 6px; padding: 12px 20px 0; flex-wrap: wrap; }
+  nav button { border: 1px solid var(--border); background: var(--panel); color: var(--text);
+    padding: 7px 14px; border-radius: 999px; cursor: pointer; font: inherit; }
+  nav button.active { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
+  main { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 16px; padding: 16px 20px; }
+  @media (max-width: 960px) { main { grid-template-columns: minmax(0, 1fr); padding: 12px 16px; } nav, header { padding-left: 16px; padding-right: 16px; } }
+  .panel { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 14px; min-width: 0; }
+  .row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .spread { justify-content: space-between; }
+  select, input[type=number], input[type=text], textarea {
+    font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--border);
+    border-radius: 6px; padding: 6px 8px; }
+  select { max-width: 100%; }
+  textarea { width: 100%; resize: vertical; }
+  label { font-weight: 600; font-size: 13px; }
+  .field { margin-top: 12px; }
+  .field > label { display: block; margin-bottom: 4px; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { text-align: left; padding: 6px 6px; border-bottom: 1px solid var(--border); vertical-align: top; }
+  th { font-size: 12px; color: var(--muted); font-weight: 600; }
+  td.num, th.num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .tablewrap { overflow-x: auto; max-height: 70vh; overflow-y: auto; }
+  a { color: var(--accent); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  .mid { word-break: break-all; }
+  .badge { display: inline-block; font-size: 11px; padding: 1px 7px; border-radius: 999px; white-space: nowrap;
+    border: 1px solid transparent; cursor: default; }
+  .badge.exact { background: var(--ok-soft); color: var(--ok); cursor: pointer; }
+  .badge.similar { background: var(--warn-soft); color: var(--warn); cursor: pointer; }
+  .badge.none { color: var(--muted); border-color: var(--border); }
+  .badge.over { background: var(--bad-soft); color: var(--bad); }
+  .prices { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px; margin-top: 10px; }
+  .price { background: var(--soft); border-radius: 8px; padding: 8px 10px; }
+  .price .k { font-size: 11px; color: var(--muted); }
+  .price .v { font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  button.primary { background: var(--accent); color: var(--accent-text); border: 0; border-radius: 6px;
+    padding: 8px 18px; font: inherit; font-weight: 600; cursor: pointer; }
+  button.primary:disabled { opacity: .55; cursor: wait; }
+  button.ghost { background: transparent; color: var(--text); border: 1px solid var(--border); border-radius: 6px;
+    padding: 6px 12px; font: inherit; cursor: pointer; }
+  button.ghost.rec { color: var(--bad); border-color: var(--bad); }
+  #output { white-space: pre-wrap; background: var(--code); border-radius: 8px; padding: 10px; min-height: 120px;
+    margin-top: 6px; overflow-wrap: anywhere; }
+  #output img, #output video { max-width: 100%; border-radius: 6px; display: block; margin-top: 8px; }
+  #output audio { width: 100%; margin-top: 8px; }
+  .err { color: var(--bad); }
+  .stats { display: flex; gap: 14px; flex-wrap: wrap; margin-top: 8px; font-size: 13px; }
+  .stats b { font-variant-numeric: tabular-nums; }
+  details { margin-top: 8px; }
+  details pre { white-space: pre-wrap; background: var(--code); padding: 8px; border-radius: 6px; font-size: 12px; max-height: 240px; overflow: auto; }
+  #preview img { max-width: 220px; max-height: 160px; border-radius: 6px; margin-top: 6px; display: block; }
+  #preview audio { margin-top: 6px; width: 100%; max-width: 360px; }
+  .history { grid-column: 1 / -1; }
+  .hide { display: none !important; }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>Compare Model</h1>
+    <div class="muted small">Top Hugging Face models, tested live on OpenRouter</div>
+  </div>
+  <div id="credit" class="muted">Checking key…</div>
+</header>
+
+<nav id="tabs"></nav>
+
+<main>
+  <section class="panel">
+    <div class="row spread">
+      <h2 id="hfTitle">Top on Hugging Face</h2>
+      <div class="row">
+        <span class="muted small">Show</span>
+        <select id="hfShow">
+          <option value="all">All models</option>
+          <option value="openrouter">On OpenRouter only</option>
+        </select>
+        <span class="muted small">Sort</span>
+        <select id="hfSort">
+          <option value="downloads">Downloads</option>
+          <option value="likes">Likes</option>
+          <option value="trendingScore">Trending</option>
+          <option value="price">Price (low to high)</option>
+        </select>
+      </div>
+    </div>
+    <div class="muted small" style="margin-bottom:8px">
+      Click a green or amber badge to load that model in the tester.
+      <span class="badge exact">exact</span> same weights on OpenRouter ·
+      <span class="badge similar">similar</span> same family, different size or version.
+    </div>
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th>#</th><th>Model</th><th class="num" id="hfMetric">Downloads</th><th class="num" id="hfPriceHead">Price</th><th>On OpenRouter</th></tr></thead>
+        <tbody id="hfBody"><tr><td colspan="5" class="muted">Loading…</td></tr></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h2>Test on OpenRouter</h2>
+    <div class="row">
+      <input type="checkbox" id="budget" checked>
+      <label for="budget" style="font-weight:normal" id="budgetLabel">Only models under $1 per 1M tokens (input and output)</label>
+    </div>
+    <div class="field">
+      <label for="model">Model <span id="modelCount" class="muted small" style="font-weight:normal"></span></label>
+      <select id="model" style="width:100%"></select>
+    </div>
+    <div id="prices" class="prices"></div>
+    <div id="modelNote" class="muted small" style="margin-top:6px"></div>
+
+    <div class="field" id="systemField">
+      <details>
+        <summary class="small">System prompt (optional)</summary>
+        <textarea id="system" rows="2" placeholder="e.g. You are a concise assistant."></textarea>
+      </details>
+    </div>
+
+    <div class="field">
+      <label for="prompt" id="promptLabel">Input</label>
+      <textarea id="prompt" rows="5"></textarea>
+    </div>
+
+    <div class="field hide" id="fileField">
+      <label id="fileLabel">File</label>
+      <div class="row">
+        <input type="file" id="file">
+        <button class="ghost hide" id="recBtn" type="button">● Record</button>
+        <input type="text" id="imgUrl" class="hide" placeholder="…or paste an image URL" style="flex:1; min-width:180px">
+      </div>
+      <div id="preview"></div>
+    </div>
+
+    <div class="field hide" id="voiceField">
+      <label for="voiceSel">Voice</label>
+      <select id="voiceSel" style="width:100%"></select>
+    </div>
+
+    <div class="field hide" id="videoField">
+      <div class="row">
+        <label for="vidDur">Length</label><select id="vidDur"></select>
+        <label for="vidRes" style="margin-left:8px">Resolution</label><select id="vidRes"></select>
+      </div>
+      <div class="muted small" id="vidEst" style="margin-top:4px"></div>
+    </div>
+
+    <div class="field" id="maxField">
+      <label for="maxTokens">Max output tokens</label>
+      <div class="row">
+        <input type="range" id="maxRange" min="0" max="8192" step="64" style="flex:1; min-width:140px">
+        <input type="number" id="maxTokens" min="0" max="200000" style="width:100px">
+      </div>
+      <div class="muted small" id="maxHint">0 means no limit (the model's own default).</div>
+    </div>
+
+    <div class="row" style="margin-top:14px">
+      <button class="primary" id="runBtn">Run</button>
+      <span id="runStatus" class="muted small"></span>
+    </div>
+
+    <div class="field">
+      <label>Output</label>
+      <div id="output" class="muted">Output will appear here.</div>
+      <div id="stats" class="stats"></div>
+      <details id="reasoningBox" class="hide"><summary class="small">Model reasoning</summary><pre id="reasoning"></pre></details>
+      <details><summary class="small">Raw response</summary><pre id="raw"></pre></details>
+    </div>
+  </section>
+
+  <section class="panel history">
+    <div class="row spread">
+      <h2>Run history</h2>
+      <button class="ghost" id="clearHist">Clear</button>
+    </div>
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th>Time</th><th>Type</th><th>Model</th><th class="num">In tok</th><th class="num">Out tok</th>
+          <th class="num">Cost</th><th class="num">Time</th><th>Output</th></tr></thead>
+        <tbody id="histBody"></tbody>
+      </table>
+    </div>
+  </section>
+</main>
+
+<script>
+// kind: how the model is called (chat, image, speech, video). price: how its cost is shown and filtered.
+const TOKEN_BUDGET = "Only models under $1 per 1M tokens (input and output)";
+const CATS = {
+  text:  { title: "Text Generation", hfTask: "text-generation", kind: "chat", price: "tokens",
+           promptLabel: "Prompt", placeholder: "Ask anything…", maxDefault: 512, budgetLabel: TOKEN_BUDGET },
+  any:   { title: "Any-to-Any", hfTask: "any-to-any", kind: "chat", price: "tokens", file: "media",
+           promptLabel: "Prompt", placeholder: "Describe what is in this file.", maxDefault: 1024, budgetLabel: TOKEN_BUDGET },
+  imgtt: { title: "Image-Text-to-Text", hfTask: "image-text-to-text", kind: "chat", price: "tokens", file: "image",
+           promptLabel: "Question about the image", placeholder: "What is happening in this image?", maxDefault: 512, budgetLabel: TOKEN_BUDGET },
+  itt:   { title: "Image-to-Text", hfTask: "image-to-text", kind: "chat", price: "tokens", file: "image",
+           promptLabel: "Instruction", placeholder: "Write a one-sentence caption for this image.", maxDefault: 256, budgetLabel: TOKEN_BUDGET },
+  i2i:   { title: "Image-to-Image", hfTask: "image-to-image", kind: "image", price: "image", file: "image",
+           promptLabel: "Edit instruction", placeholder: "Turn this photo into a watercolor painting", maxDefault: 0,
+           budgetLabel: "Only models under ~$0.10 per image (estimated)" },
+  t2i:   { title: "Text-to-Image", hfTask: "text-to-image", kind: "image", price: "image",
+           promptLabel: "Image description", placeholder: "A watercolor fox reading a book under a tree", maxDefault: 0,
+           budgetLabel: "Only models under ~$0.10 per image (estimated)" },
+  t2v:   { title: "Text-to-Video", hfTask: "text-to-video", kind: "video", price: "video",
+           promptLabel: "Video description", placeholder: "A paper boat drifting down a rainy city street, slow camera follow",
+           budgetLabel: "Only models under ~$0.50 per 5-second clip (estimated)" },
+  tts:   { title: "Text-to-Speech", hfTask: "text-to-speech", kind: "speech", price: "speech",
+           promptLabel: "Text to speak", placeholder: "Hello! This is a quick test of text to speech.",
+           budgetLabel: "Only models under ~$0.02 per 1,000 characters (estimated)" },
+  voice: { title: "Speech-to-Text", hfTask: "automatic-speech-recognition", kind: "chat", price: "audio", file: "audio",
+           promptLabel: "Instruction", placeholder: "Transcribe this audio exactly. Output only the transcript.", maxDefault: 1024,
+           budgetLabel: "Only models under $1 per 1M tokens, or under $0.01 per audio minute" },
+};
+// Token counts used for estimates: Gemini bills a 1024px image as 1290 output tokens and audio as 32 tokens/second.
+const IMG_TOKENS = 1290, AUDIO_TOK_PER_MIN = 32 * 60;
+
+const $ = id => document.getElementById(id);
+const state = { cat: "text", models: [], fileData: null, hf: [], video: {}, speech: {} };
+const C = () => CATS[state.cat];
+
+const store = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
+};
+
+const per1M = v => (v == null || v === "" ? null : parseFloat(v) * 1e6);
+const money = (v, digits) => {
+  if (v == null || isNaN(v)) return "—";
+  if (v === 0) return "free";
+  const d = digits ?? (v < 0.01 ? 4 : v < 1 ? 3 : 2);
+  return "$" + v.toFixed(d).replace(/(\.\d*?[1-9])0+$/, "$1").replace(/\.0+$/, "");
+};
+const fmtNum = n => n >= 1e6 ? (n / 1e6).toFixed(1) + "M" : n >= 1e3 ? (n / 1e3).toFixed(1) + "k" : String(Math.round(n));
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+async function api(path, opts) {
+  const r = await fetch(path, opts);
+  const j = await r.json();
+  if (!r.ok || j.error) throw new Error(j.error || r.statusText);
+  return j;
+}
+
+// ---------- OpenRouter models ----------
+function inMods(m) { return m.architecture?.input_modalities || []; }
+function outMods(m) { return m.architecture?.output_modalities || []; }
+// Dedicated speech-to-text models: called on /audio/transcriptions, priced per audio duration or per token.
+const isSTT = m => outMods(m).includes("transcription");
+
+// Each OpenRouter model lists the API endpoints it can be called on.
+const hasEP = (m, ep) => (m.endpoints || ["/api/v1/chat/completions"]).includes("/api/v1/" + ep);
+const isChat = m => hasEP(m, "chat/completions");
+const textOnlyOut = m => outMods(m).length > 0 && outMods(m).every(x => x === "text");
+
+function inCategory(m, cat) {
+  if (parseFloat(m.pricing?.prompt) < 0) return false; // routers like openrouter/auto
+  if (m.id.endsWith(":batch")) return false; // batch-only; chat/completions rejects these
+  const i = inMods(m), o = outMods(m);
+  switch (cat) {
+    case "text":  return isChat(m) && i.includes("text") && textOnlyOut(m);
+    // Any-to-any: chat models that take audio or video, or return more than one kind of output.
+    case "any":   return isChat(m) && o.includes("text") && (i.includes("audio") || i.includes("video") || o.length > 1);
+    case "imgtt": case "itt": return isChat(m) && i.includes("image") && textOnlyOut(m);
+    case "i2i":   return i.includes("image") && o.includes("image") && (hasEP(m, "images") || isChat(m));
+    case "t2i":   return i.includes("text") && o.includes("image") && (hasEP(m, "images") || isChat(m));
+    case "t2v":   return o.includes("video") && hasEP(m, "videos");
+    case "tts":   return o.includes("speech") && hasEP(m, "audio/speech");
+    case "voice": return i.includes("audio") && ((o.includes("text") && isChat(m)) || o.includes("transcription"));
+  }
+  return false;
+}
+
+// ---- Video: prices come from /videos/models pricing_skus, in $ or cents per output second.
+function videoRates(m) {
+  const skus = state.video[m.id]?.pricing_skus || {};
+  return Object.entries(skus)
+    .filter(([k]) => /second/.test(k) && !/input|reference|continuation|megapixel|minimum|without_audio/.test(k))
+    .map(([k, v]) => ({ k: k.toLowerCase(), perSec: /cents/.test(k) ? parseFloat(v) / 100 : parseFloat(v) }));
+}
+function videoRate(m, res) {
+  const r = videoRates(m);
+  if (!r.length) return null;
+  const tagged = res ? r.filter(x => x.k.endsWith("_" + res.toLowerCase()) || x.k.includes("_" + res.toLowerCase() + "_")) : [];
+  const generic = r.filter(x => !/_(\d+p|\d+k)(_|$)/.test(x.k));
+  const pool = tagged.length ? tagged : generic.length ? generic : r;
+  return Math.min(...pool.map(x => x.perSec));
+}
+function videoDefaults(m) {
+  const v = state.video[m.id] || {};
+  const durs = v.supported_durations?.length ? v.supported_durations : null;
+  const dur = durs ? (durs.find(d => d >= 5) ?? durs[0]) : 5;
+  const ress = v.supported_resolutions?.length ? v.supported_resolutions : null;
+  return { durs, dur, ress, res: ress ? ress[0] : null };
+}
+function estClip(m, dur, res) {
+  const r = videoRate(m, res);
+  return r == null ? null : r * dur;
+}
+
+// ---- Speech: rough $ per 1,000 characters (about one minute of speech).
+function speechPer1k(m) {
+  const p = m.pricing || {};
+  const inP = parseFloat(p.prompt) || 0, outP = parseFloat(p.completion) || 0;
+  if (outP && !inP) return outP * 60;                    // priced per second of audio output
+  if (outP && inP) return inP * 250 + outP * AUDIO_TOK_PER_MIN; // token-priced (Gemini): ~4 chars/token, 32 audio tok/s
+  return inP * 1000;                                      // priced per input character
+}
+
+function priceInfo(m) {
+  const p = m.pricing || {};
+  const inP = per1M(p.prompt), outP = per1M(p.completion);
+  const imgOut = per1M(p.image_output), audio = per1M(p.audio);
+  const estImage = p.image_output ? parseFloat(p.image_output) * IMG_TOKENS
+                 : p.completion ? parseFloat(p.completion) * IMG_TOKENS : null;
+  let estAudioMin = p.audio ? parseFloat(p.audio) * AUDIO_TOK_PER_MIN : null;
+  // Duration-priced STT models list "prompt" as $ per second (e.g. Whisper 0.0001),
+  // except Microsoft MAI, which lists $ per hour (0.1). No per-second price is anywhere near $0.01.
+  const perDuration = isSTT(m) && !parseFloat(p.completion);
+  if (perDuration) {
+    const v = parseFloat(p.prompt);
+    estAudioMin = v >= 0.01 ? v / 60 : v * 60;
+  }
+  return { inP, outP, imgOut, audio, estImage, estAudioMin, perDuration };
+}
+
+function withinBudget(m, cat) {
+  const pi = priceInfo(m);
+  const price = CATS[cat].price;
+  if (price === "image") return pi.estImage != null && pi.estImage < 0.10;
+  if (price === "video") { const e = estClip(m, 5, videoDefaults(m).res); return e != null && e < 0.50; }
+  if (price === "speech") return speechPer1k(m) < 0.02;
+  if (pi.perDuration) return pi.estAudioMin < 0.01;
+  return pi.inP < 1 && pi.outP < 1;
+}
+
+function categoryModels() {
+  const budget = $("budget").checked;
+  return state.models
+    .filter(m => inCategory(m, state.cat) && (!budget || withinBudget(m, state.cat)))
+    .sort((a, b) => priceKey(a) - priceKey(b));
+}
+
+// Rough $ per audio minute for sorting voice models; token-priced audio uses Gemini's 32 tokens/second.
+function voiceMinute(m) {
+  const pi = priceInfo(m);
+  return pi.estAudioMin ?? (pi.inP ?? 0) / 1e6 * AUDIO_TOK_PER_MIN;
+}
+
+function renderModelSelect(preferId) {
+  const list = categoryModels();
+  const sel = $("model");
+  const prev = preferId || sel.value || store.get("model:" + state.cat, null);
+  sel.innerHTML = list.map(m => {
+    const tag = isSTT(m) ? " [transcription]" : "";
+    return `<option value="${esc(m.id)}">${esc(m.id)}${tag} — ${priceLabel(m, true)}</option>`;
+  }).join("");
+  if (list.some(m => m.id === prev)) sel.value = prev;
+  $("modelCount").textContent = `(${list.length} available, cheapest first)`;
+  renderPrices();
+}
+
+function renderPrices() {
+  const m = state.models.find(x => x.id === $("model").value);
+  if (!m) {
+    $("prices").innerHTML = "";
+    $("modelNote").textContent = state.models.length ? "No models match. Untick the budget filter." : "Loading OpenRouter models…";
+    return;
+  }
+  store.set("model:" + state.cat, m.id);
+  const pi = priceInfo(m);
+  const price = C().price;
+  let cards;
+  if (price === "video") {
+    cards = videoRates(m).sort((a, b) => a.perSec - b.perSec).slice(0, 4)
+      .map(r => [r.k.replace(/^cents_per_|_/g, " ").trim() + " / s", money(r.perSec)]);
+    if (!cards.length) cards = [["Pricing", "token-based (see real cost after run)"]];
+  } else if (price === "speech") {
+    const p = m.pricing || {};
+    cards = [["Est. per 1,000 characters", "~" + money(speechPer1k(m))]];
+    if (parseFloat(p.prompt)) cards.push([parseFloat(p.completion) ? "Input / 1M tokens" : "Per 1M characters", money(pi.inP)]);
+    if (parseFloat(p.completion)) cards.push([parseFloat(p.prompt) ? "Audio output / 1M tokens" : "Per audio second", parseFloat(p.prompt) ? money(pi.outP) : money(parseFloat(p.completion))]);
+  } else {
+    cards = pi.perDuration
+      ? [["Per audio minute", money(pi.estAudioMin)], ["Per audio hour", money(pi.estAudioMin * 60)]]
+      : [["Input / 1M tokens", money(pi.inP)], ["Output / 1M tokens", money(pi.outP)]];
+  }
+  if (price === "image") {
+    cards.push(["Image output / 1M tokens", money(pi.imgOut)]);
+    cards.push(["Est. per 1024px image", "~" + money(pi.estImage)]);
+  }
+  if (!pi.perDuration && price !== "speech" && (state.cat === "voice" || (pi.audio && state.cat !== "text"))) {
+    if (pi.audio != null) cards.push(["Audio in / 1M tokens", money(pi.audio)]);
+    if (pi.estAudioMin != null) cards.push(["Est. per audio minute", "~" + money(pi.estAudioMin)]);
+  }
+  if (!isSTT(m) && C().kind === "chat") cards.push(["Context window", m.context_length ? fmtNum(m.context_length) + " tokens" : "—"]);
+  $("prices").innerHTML = cards.map(([k, v]) => `<div class="price"><div class="k">${esc(k)}</div><div class="v">${v}</div></div>`).join("");
+  renderVoiceOptions(m);
+  renderVideoOptions(m);
+  const notes = [];
+  if (m.hugging_face_id) notes.push(`Weights: <a href="https://huggingface.co/${esc(m.hugging_face_id)}" target="_blank">${esc(m.hugging_face_id)}</a>`);
+  if (price === "image") notes.push("Per-image estimate assumes 1290 output tokens. The real cost is shown after you run.");
+  if (price === "speech") notes.push("Estimate assumes 1,000 characters is about one minute of speech. Real cost is looked up after you run.");
+  if (price === "video") notes.push("Videos take one to several minutes. You're charged when the job completes.");
+  if (state.cat === "any" && outMods(m).includes("audio")) notes.push("This model can reply with audio as well as text.");
+  if (isSTT(m)) notes.push("Dedicated transcription model: it returns the transcript only, so the instruction, system prompt and max tokens are ignored.");
+  if (state.cat === "voice" && !isSTT(m) && pi.audio == null) notes.push("No separate audio price listed. Audio is probably billed as input tokens; the real cost is shown after you run.");
+  if (state.cat === "voice" && pi.audio != null && pi.audio > 50) notes.push("The audio price unit isn't stated for this model, so check the real cost after a short test.");
+  if (state.cat === "voice" && m.id.startsWith("google/")) notes.push("Per-minute estimate uses Google's 32 audio tokens per second.");
+  $("modelNote").innerHTML = notes.join(" · ");
+}
+
+function speechInfo(m) {
+  const s = state.speech[m.id] || {};
+  return { voices: s.voices?.length ? s.voices : (m.supported_voices || []), formats: s.formats || [] };
+}
+function renderVoiceOptions(m) {
+  if (C().kind !== "speech") return;
+  const { voices } = speechInfo(m);
+  const saved = store.get("voice:" + m.id, null);
+  $("voiceSel").innerHTML = voices.length
+    ? voices.map(v => `<option>${esc(v)}</option>`).join("")
+    : `<option value="">Default voice</option>`;
+  if (voices.includes(saved)) $("voiceSel").value = saved;
+}
+function renderVideoOptions(m) {
+  if (C().kind !== "video") return;
+  const d = videoDefaults(m);
+  $("vidDur").innerHTML = (d.durs || [d.dur]).map(x => `<option value="${x}">${x} s</option>`).join("");
+  $("vidDur").value = d.dur;
+  $("vidRes").innerHTML = d.ress ? d.ress.map(r => `<option>${esc(r)}</option>`).join("") : `<option value="">Default</option>`;
+  updateVideoEst();
+}
+function updateVideoEst() {
+  const m = state.models.find(x => x.id === $("model").value);
+  if (!m || C().kind !== "video") return;
+  const e = estClip(m, +$("vidDur").value || 5, $("vidRes").value);
+  $("vidEst").textContent = e != null ? `Estimated cost for this clip: ~${money(e)}` : "No per-second price listed; the real cost is shown after you run.";
+}
+$("vidDur").addEventListener("change", updateVideoEst);
+$("vidRes").addEventListener("change", updateVideoEst);
+$("voiceSel").addEventListener("change", () => store.set("voice:" + $("model").value, $("voiceSel").value));
+
+// ---------- Hugging Face list + matching ----------
+const norm = s => s.toLowerCase().replace(/[^a-z0-9]/g, "");
+function hfBase(id) {
+  let s = id.split("/").pop().toLowerCase();
+  const strip = /[-_.](instruct|it|chat|hf|fp8|fp16|bf16|gguf|awq|gptq|mlx|onnx|\d+bit|base|diffusers|coreml|turbo)$/;
+  for (let i = 0; i < 4; i++) s = s.replace(strip, "");
+  return s;
+}
+function findMatch(hfId) {
+  const lc = hfId.toLowerCase();
+  const pool = state.models.filter(m => parseFloat(m.pricing?.prompt) >= 0 && !m.id.endsWith(":batch"));
+  const exact = pool.filter(m => (m.hugging_face_id || "").toLowerCase() === lc);
+  if (exact.length) return { kind: "exact", model: pickCheapest(exact) };
+  const base = norm(hfBase(hfId));
+  if (base.length < 5) return null;
+  const sim = pool.filter(m => {
+    const slug = norm(m.id.split("/").pop().split(":")[0]);
+    const hfn = norm((m.hugging_face_id || "").split("/").pop());
+    return slug.startsWith(base) || (hfn && hfn.startsWith(base)) || (base.startsWith(slug) && slug.length >= 8);
+  });
+  if (sim.length) return { kind: "similar", model: pickCheapest(sim) };
+  return null;
+}
+function pickCheapest(list) {
+  const inCat = list.filter(m => inCategory(m, state.cat));
+  const use = inCat.length ? inCat : list;
+  return use.sort((a, b) => (priceInfo(a).inP + priceInfo(a).outP) - (priceInfo(b).inP + priceInfo(b).outP))
+            .find(m => !m.id.endsWith(":free")) || use[0];
+}
+
+const HF_SORTS = ["downloads", "likes", "trendingScore"];
+
+async function loadHF() {
+  const sort = $("hfSort").value;
+  store.set("hfSort", sort);
+  $("hfMetric").textContent = { downloads: "Downloads", likes: "Likes", trendingScore: "Trending", price: "Downloads" }[sort];
+  $("hfBody").innerHTML = `<tr><td colspan="5" class="muted">Loading from Hugging Face…</td></tr>`;
+  const cat = state.cat;
+  try {
+    // Price sort ranks the union of all three Hugging Face top lists, so more OpenRouter matches show up.
+    const lists = await Promise.all((sort === "price" ? HF_SORTS : [sort]).map(s => api(`/api/hf?category=${cat}&sort=${s}`)));
+    if (cat !== state.cat) return;
+    const seen = new Set();
+    state.hf = lists.flat().filter(m => !seen.has(m.id) && seen.add(m.id));
+    renderHF();
+  } catch (e) {
+    $("hfBody").innerHTML = `<tr><td colspan="5" class="err">Could not load: ${esc(e.message)}</td></tr>`;
+  }
+}
+
+// Sort key and label for an OpenRouter model, in the current category's price unit.
+function priceKey(m) {
+  const pi = priceInfo(m);
+  switch (C().price) {
+    case "audio":  return voiceMinute(m);
+    case "image":  return pi.estImage ?? Infinity;
+    case "video":  return estClip(m, 5, videoDefaults(m).res) ?? Infinity;
+    case "speech": return speechPer1k(m);
+    default:       return (pi.inP || 0) + (pi.outP || 0);
+  }
+}
+function priceLabel(m, long) {
+  const pi = priceInfo(m);
+  switch (C().price) {
+    case "image": return pi.estImage != null ? `~${money(pi.estImage)}/${long ? "image" : "img"}` : "—";
+    case "video": { const e = estClip(m, 5, videoDefaults(m).res); return e != null ? `~${money(e)}/5 s` : "token-priced"; }
+    case "speech": return `~${money(speechPer1k(m))}/1k chars`;
+  }
+  if (pi.perDuration) return `${money(pi.estAudioMin)}/${long ? "audio " : ""}min`;
+  if (pi.inP === 0 && pi.outP === 0) return "free";
+  return `${money(pi.inP)} / ${money(pi.outP)}`;
+}
+const PRICE_HEAD = { tokens: "Price in / out (1M tok)", audio: "Price in / out (1M tok)", image: "Price per image",
+                     video: "Price per 5 s clip", speech: "Price per 1k chars" };
+
+function renderHF() {
+  const sort = $("hfSort").value;
+  const metric = sort === "price" ? "downloads" : sort;
+  $("hfPriceHead").textContent = PRICE_HEAD[C().price];
+  let rows = state.hf.map(m => ({ ...m, match: state.models.length ? findMatch(m.id) : null }));
+  if ($("hfShow").value === "openrouter") rows = rows.filter(r => r.match);
+  if (sort === "price") rows.sort((a, b) => (a.match ? priceKey(a.match.model) : Infinity) - (b.match ? priceKey(b.match.model) : Infinity)
+                                         || (b.downloads || 0) - (a.downloads || 0));
+  const empty = $("hfShow").value === "openrouter"
+    ? "None of these top Hugging Face models are on OpenRouter. Use the model dropdown on the right to see what OpenRouter offers."
+    : "No models.";
+  $("hfBody").innerHTML = rows.map((m, i) => {
+    const match = m.match;
+    const price = match ? priceLabel(match.model) : "—";
+    let badge = `<span class="badge none">not available</span>`;
+    if (match) {
+      const ok = inCategory(match.model, state.cat);
+      const over = !withinBudget(match.model, state.cat);
+      badge = `<span class="badge ${match.kind}" data-pick="${esc(match.model.id)}" title="Load ${esc(match.model.id)}">${match.kind}: ${esc(match.model.id)}</span>`
+            + (over ? ` <span class="badge over">over budget</span>` : "")
+            + (!ok ? ` <span class="badge none">different type</span>` : "");
+    }
+    const task = m.task !== C().hfTask ? ` <span class="muted small">(${esc(m.task)})</span>` : "";
+    return `<tr><td class="muted">${i + 1}</td>
+      <td class="mid"><a href="https://huggingface.co/${esc(m.id)}" target="_blank">${esc(m.id)}</a>${task}</td>
+      <td class="num">${fmtNum(m[metric] || 0)}</td><td class="num">${price}</td><td>${badge}</td></tr>`;
+  }).join("") || `<tr><td colspan="5" class="muted">${empty}</td></tr>`;
+}
+
+$("hfBody").addEventListener("click", e => {
+  const id = e.target.closest("[data-pick]")?.dataset.pick;
+  if (!id) return;
+  const m = state.models.find(x => x.id === id);
+  if (m && !withinBudget(m, state.cat)) $("budget").checked = false;
+  renderModelSelect(id);
+  if ($("model").value !== id) { // match is a different modality; show it anyway
+    $("budget").checked = false; renderModelSelect(id);
+  }
+  $("model").scrollIntoView({ behavior: "smooth", block: "center" });
+});
+
+// ---------- Category switching ----------
+$("tabs").innerHTML = Object.entries(CATS).map(([k, c]) => `<button data-cat="${k}">${esc(c.title)}</button>`).join("");
+
+function setCategory(cat) {
+  if (!CATS[cat]) cat = "text"; // older saved categories
+  state.cat = cat;
+  document.querySelectorAll("#tabs button").forEach(b => b.classList.toggle("active", b.dataset.cat === cat));
+  const c = CATS[cat];
+  $("hfTitle").textContent = `Top on Hugging Face: ${c.title}`;
+  $("promptLabel").textContent = c.promptLabel;
+  $("prompt").placeholder = c.placeholder;
+  $("budgetLabel").textContent = c.budgetLabel;
+  $("systemField").classList.toggle("hide", c.kind !== "chat");
+  $("maxField").classList.toggle("hide", c.kind === "speech" || c.kind === "video");
+  $("voiceField").classList.toggle("hide", c.kind !== "speech");
+  $("videoField").classList.toggle("hide", c.kind !== "video");
+  $("fileField").classList.toggle("hide", !c.file);
+  $("recBtn").classList.toggle("hide", c.file === "image");
+  $("imgUrl").classList.toggle("hide", c.file === "audio");
+  $("fileLabel").textContent = { audio: "Audio (upload or record)", image: "Image", media: "Image or audio (optional)" }[c.file] || "";
+  $("file").accept = { audio: "audio/*", image: "image/*", media: "image/*,audio/*" }[c.file] || "";
+  $("file").value = ""; $("imgUrl").value = ""; state.fileData = null; $("preview").innerHTML = "";
+  const max = store.get("max:" + cat, c.maxDefault ?? 0);
+  $("maxTokens").value = max; $("maxRange").value = Math.min(max, 8192);
+  $("maxHint").textContent = c.kind === "image"
+    ? "0 means no limit. Image models need room for the image, so a low limit can cut it off."
+    : "0 means no limit (the model's own default). Reasoning models spend part of this on thinking.";
+  store.set("cat", cat);
+  renderModelSelect();
+  loadHF();
+}
+$("tabs").addEventListener("click", e => { if (e.target.dataset.cat) setCategory(e.target.dataset.cat); });
+$("hfSort").addEventListener("change", loadHF);
+$("hfShow").addEventListener("change", () => { store.set("hfShow", $("hfShow").value); renderHF(); });
+$("hfSort").value = store.get("hfSort", "downloads");
+$("hfShow").value = store.get("hfShow", "all");
+$("budget").addEventListener("change", () => { renderModelSelect(); renderHF(); });
+$("model").addEventListener("change", renderPrices);
+$("maxRange").addEventListener("input", () => { $("maxTokens").value = $("maxRange").value; store.set("max:" + state.cat, +$("maxRange").value); });
+$("maxTokens").addEventListener("input", () => { $("maxRange").value = Math.min(+$("maxTokens").value || 0, 8192); store.set("max:" + state.cat, +$("maxTokens").value || 0); });
+
+// ---------- Files: image + audio ----------
+const readDataURL = blob => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(blob); });
+
+async function toWav(blob) {
+  // Decode any browser-supported audio and re-encode as 16 kHz mono WAV, which every OpenRouter audio model accepts.
+  const ctx = new (window.AudioContext || window.webkitAudioContext)();
+  const buf = await ctx.decodeAudioData(await blob.arrayBuffer());
+  ctx.close();
+  const rate = 16000, len = Math.ceil(buf.duration * rate);
+  const off = new OfflineAudioContext(1, len, rate);
+  const src = off.createBufferSource(); src.buffer = buf; src.connect(off.destination); src.start();
+  const data = (await off.startRendering()).getChannelData(0);
+  const out = new DataView(new ArrayBuffer(44 + data.length * 2));
+  const w = (o, s) => [...s].forEach((c, i) => out.setUint8(o + i, c.charCodeAt(0)));
+  w(0, "RIFF"); out.setUint32(4, 36 + data.length * 2, true); w(8, "WAVE"); w(12, "fmt ");
+  out.setUint32(16, 16, true); out.setUint16(20, 1, true); out.setUint16(22, 1, true);
+  out.setUint32(24, rate, true); out.setUint32(28, rate * 2, true); out.setUint16(32, 2, true); out.setUint16(34, 16, true);
+  w(36, "data"); out.setUint32(40, data.length * 2, true);
+  for (let i = 0; i < data.length; i++) out.setInt16(44 + i * 2, Math.max(-1, Math.min(1, data[i])) * 0x7fff, true);
+  return { blob: new Blob([out], { type: "audio/wav" }), seconds: buf.duration };
+}
+
+async function setAudio(blob, name) {
+  $("preview").innerHTML = `<span class="muted small">Preparing audio…</span>`;
+  try {
+    let format = (name.split(".").pop() || "").toLowerCase(), seconds = null;
+    if (!["wav", "mp3"].includes(format)) { const r = await toWav(blob); blob = r.blob; format = "wav"; seconds = r.seconds; }
+    const url = await readDataURL(blob);
+    state.fileData = { kind: "audio", format, b64: url.split(",")[1], seconds };
+    const dur = seconds ? ` · ${seconds.toFixed(1)} s` : "";
+    $("preview").innerHTML = `<audio controls src="${url}"></audio><div class="muted small">${esc(name)} · ${(blob.size / 1024).toFixed(0)} KB ${format.toUpperCase()}${dur}</div>`;
+  } catch (e) {
+    state.fileData = null;
+    $("preview").innerHTML = `<span class="err">Could not read audio: ${esc(e.message)}</span>`;
+  }
+}
+
+$("file").addEventListener("change", async () => {
+  const f = $("file").files[0];
+  if (!f) return;
+  if (C().file === "audio" || f.type.startsWith("audio/")) return setAudio(f, f.name);
+  const url = await readDataURL(f);
+  state.fileData = { kind: "image", url };
+  $("imgUrl").value = "";
+  $("preview").innerHTML = `<img src="${url}" alt="">`;
+});
+$("imgUrl").addEventListener("input", () => {
+  const u = $("imgUrl").value.trim();
+  state.fileData = u ? { kind: "image", url: u } : null;
+  $("preview").innerHTML = u ? `<img src="${esc(u)}" alt="">` : "";
+});
+
+let recorder = null;
+$("recBtn").addEventListener("click", async () => {
+  if (recorder) { recorder.stop(); return; }
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    const chunks = [];
+    recorder = new MediaRecorder(stream);
+    recorder.ondataavailable = e => chunks.push(e.data);
+    recorder.onstop = () => {
+      stream.getTracks().forEach(t => t.stop());
+      recorder = null;
+      $("recBtn").textContent = "● Record"; $("recBtn").classList.remove("rec");
+      setAudio(new Blob(chunks, { type: chunks[0]?.type || "audio/webm" }), "recording.webm");
+    };
+    recorder.start();
+    $("recBtn").textContent = "■ Stop"; $("recBtn").classList.add("rec");
+  } catch (e) {
+    $("preview").innerHTML = `<span class="err">Microphone not available: ${esc(e.message)}</span>`;
+  }
+});
+
+// ---------- Run ----------
+// Returns [endpoint, payload] for the selected model.
+function buildRequest(m) {
+  const c = C(), fd = state.fileData;
+  const needImage = () => { if (!fd || fd.kind !== "image") throw new Error("Add an image first (upload or URL)."); };
+  const needAudio = () => { if (!fd || fd.kind !== "audio") throw new Error("Add audio first (upload or record)."); };
+  if (isSTT(m)) {
+    needAudio();
+    return ["/api/transcribe", { model: m.id, input_audio: { data: fd.b64, format: fd.format } }];
+  }
+  const prompt = $("prompt").value.trim() || $("prompt").placeholder;
+  if (c.kind === "speech") {
+    const { formats } = speechInfo(m);
+    const fmt = !formats.length || formats.includes("mp3") ? "mp3" : formats.includes("wav") ? "wav" : "pcm";
+    const p = { model: m.id, input: prompt, response_format: fmt };
+    if ($("voiceSel").value) p.voice = $("voiceSel").value;
+    return ["/api/speech", p];
+  }
+  if (c.kind === "video") {
+    const p = { model: m.id, prompt };
+    const v = state.video[m.id] || {};
+    if (v.supported_durations?.length) p.duration = +$("vidDur").value;
+    if ($("vidRes").value) p.resolution = $("vidRes").value;
+    return ["/api/video", p];
+  }
+  if (c.file === "image") needImage();
+  if (c.kind === "image" && hasEP(m, "images")) {
+    const p = { model: m.id, prompt, response_format: "b64_json" };
+    if (c.file === "image") p.input_references = [{ type: "image_url", image_url: { url: fd.url } }];
+    return ["/api/images", p];
+  }
+  if (c.file === "audio") needAudio();
+  const messages = [];
+  const sys = $("system").value.trim();
+  if (sys && c.kind === "chat") messages.push({ role: "system", content: sys });
+  const parts = [{ type: "text", text: prompt }];
+  if (fd?.kind === "image") parts.push({ type: "image_url", image_url: { url: fd.url } });
+  if (fd?.kind === "audio") parts.push({ type: "input_audio", input_audio: { data: fd.b64, format: fd.format } });
+  messages.push({ role: "user", content: parts.length > 1 ? parts : prompt });
+  const payload = { model: m.id, messages };
+  const max = parseInt($("maxTokens").value, 10);
+  if (max > 0) payload.max_tokens = max;
+  const o = outMods(m);
+  if (c.kind === "image") payload.modalities = o.includes("text") ? ["image", "text"] : ["image"];
+  if (c.kind === "chat" && o.length > 1) {
+    payload.modalities = o.filter(x => ["text", "image", "audio"].includes(x));
+    if (o.includes("audio")) payload.audio = { voice: "alloy", format: "wav" };
+  }
+  return ["/api/run", payload];
+}
+
+const post = (path, body) => api(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+$("runBtn").addEventListener("click", async () => {
+  const m = state.models.find(x => x.id === $("model").value);
+  if (!m) return;
+  let path, payload;
+  try { [path, payload] = buildRequest(m); }
+  catch (e) { $("output").innerHTML = `<span class="err">${esc(e.message)}</span>`; return; }
+  $("runBtn").disabled = true;
+  $("runStatus").textContent = `Running ${m.id}…`;
+  $("output").className = "muted"; $("output").textContent = "Waiting for response…";
+  $("stats").innerHTML = ""; $("raw").textContent = ""; $("reasoningBox").classList.add("hide");
+  const t0 = performance.now();
+  try {
+    if (path === "/api/video") await runVideo(m, payload, t0);
+    else {
+      const res = await post(path, payload);
+      if (path === "/api/speech") await showSpeech(m, payload, res, performance.now() - t0);
+      else if (path === "/api/images") showImages(m, res, performance.now() - t0);
+      else showResult(m, res, performance.now() - t0);
+    }
+  } catch (e) {
+    $("output").className = "";
+    $("output").innerHTML = `<span class="err">${esc(e.message)}</span>`;
+    $("runStatus").textContent = "";
+  } finally {
+    $("runBtn").disabled = false;
+    loadCredit();
+  }
+});
+
+function showResult(m, res, clientMs) {
+  const choice = res.choices?.[0] || {};
+  const msg = choice.message || {};
+  const text = typeof res.text === "string" ? res.text // /audio/transcriptions response
+             : typeof msg.content === "string" ? msg.content
+             : Array.isArray(msg.content) ? msg.content.map(p => p.text || "").join("") : "";
+  const images = (msg.images || []).map(i => i.image_url?.url).filter(Boolean);
+  const audio = msg.audio?.data ? `data:audio/${msg.audio.format || "wav"};base64,${msg.audio.data}` : null;
+  const spoken = !text && msg.audio?.transcript ? msg.audio.transcript : "";
+  const out = $("output");
+  out.className = "";
+  out.innerHTML = esc(text || spoken || (images.length || audio ? "" : "(empty response)"))
+    + images.map(u => `<img src="${u}" alt="generated image">`).join("")
+    + (audio ? `<audio controls src="${audio}"></audio>` : "");
+  if (!text && !images.length && choice.finish_reason === "length")
+    out.innerHTML += `<div class="err">Hit the max token limit before any output. Raise "Max output tokens".</div>`;
+  const reasoning = msg.reasoning || (msg.reasoning_details || []).map(r => r.text || r.summary || "").join("\n");
+  if (reasoning) { $("reasoning").textContent = reasoning; $("reasoningBox").classList.remove("hide"); }
+
+  const u = res.usage || {};
+  const rTok = u.completion_tokens_details?.reasoning_tokens;
+  const cost = typeof u.cost === "number" ? u.cost : null;
+  const ms = res._latency_ms ?? Math.round(clientMs);
+  $("stats").innerHTML = [
+    ...(u.seconds != null ? [["Audio", u.seconds.toFixed(1) + " s"]] : []),
+    ["Input tokens", u.prompt_tokens ?? u.input_tokens ?? "—"],
+    ["Output tokens", (u.completion_tokens ?? u.output_tokens ?? "—") + (rTok ? ` (${rTok} reasoning)` : "")],
+    ["Cost", cost != null ? money(cost, cost < 0.001 ? 6 : 4) : "—"],
+    ["Time", (ms / 1000).toFixed(1) + " s"],
+    ["Stop reason", choice.finish_reason || "—"],
+    ["Served by", res.provider || "—"],
+  ].map(([k, v]) => `<span><span class="muted">${k}:</span> <b>${esc(v)}</b></span>`).join("");
+  const rawCopy = JSON.parse(JSON.stringify(res));
+  (rawCopy.choices?.[0]?.message?.images || []).forEach(i => { if (i.image_url) i.image_url.url = i.image_url.url.slice(0, 60) + "…"; });
+  const ra = rawCopy.choices?.[0]?.message?.audio;
+  if (ra?.data) ra.data = ra.data.slice(0, 60) + "…";
+  $("raw").textContent = JSON.stringify(rawCopy, null, 2);
+  $("runStatus").textContent = "";
+
+  addHistory({
+    t: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+    cat: CATS[state.cat].title, model: m.id,
+    inTok: u.prompt_tokens ?? u.input_tokens, outTok: u.completion_tokens ?? u.output_tokens, cost, ms,
+    out: (images.length ? `[${images.length} image${images.length > 1 ? "s" : ""}] ` : "") + (audio ? "[audio] " : "") + (text || spoken),
+  });
+}
+
+// Shared stats line + history row for the image, speech and video endpoints.
+function finish(m, { stats, cost, ms, inTok, outTok, out, raw }) {
+  $("stats").innerHTML = [...stats, ["Cost", cost != null ? money(cost, cost < 0.001 ? 6 : 4) : "—"], ["Time", (ms / 1000).toFixed(1) + " s"]]
+    .map(([k, v]) => `<span id="${k === "Cost" ? "costStat" : ""}"><span class="muted">${k}:</span> <b>${esc(v)}</b></span>`).join("");
+  $("raw").textContent = JSON.stringify(raw, null, 2);
+  $("runStatus").textContent = "";
+  addHistory({ t: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+    cat: C().title, model: m.id, inTok, outTok, cost, ms, out });
+}
+
+function showImages(m, res, clientMs) {
+  const imgs = (res.data || []).map(d => d.url || (d.b64_json ? `data:${d.media_type || "image/png"};base64,${d.b64_json}` : null)).filter(Boolean);
+  $("output").className = "";
+  $("output").innerHTML = imgs.map(u => `<img src="${esc(u)}" alt="generated image">`).join("") || "(no image returned)";
+  const u = res.usage || {};
+  const raw = JSON.parse(JSON.stringify(res));
+  (raw.data || []).forEach(d => { if (d.b64_json) d.b64_json = d.b64_json.slice(0, 60) + "…"; });
+  finish(m, { stats: [["Images", imgs.length], ["Output tokens", u.completion_tokens ?? "—"]],
+    cost: typeof u.cost === "number" ? u.cost : null, ms: res._latency_ms ?? Math.round(clientMs),
+    inTok: u.prompt_tokens, outTok: u.completion_tokens, out: `[${imgs.length} image${imgs.length === 1 ? "" : "s"}]`, raw });
+}
+
+async function showSpeech(m, payload, res, clientMs) {
+  const src = res.url || `data:${res.mime};base64,${res.audio_b64}`;
+  $("output").className = "";
+  $("output").innerHTML = `<audio controls autoplay src="${esc(src)}"></audio>`;
+  const est = speechPer1k(m) * payload.input.length / 1000;
+  const raw = { ...res, audio_b64: res.audio_b64 ? res.audio_b64.slice(0, 60) + "…" : undefined };
+  finish(m, { stats: [["Characters", payload.input.length], ["Voice", payload.voice || "default"], ["Audio", res.bytes ? (res.bytes / 1024).toFixed(0) + " KB " + res.mime : "—"]],
+    cost: null, ms: res._latency_ms ?? Math.round(clientMs), out: `[audio] ${payload.input}`, raw });
+  $("costStat").innerHTML = `<span class="muted">Cost:</span> <b>~${esc(money(est, 6))} (est., checking…)</b>`;
+  // The speech endpoint doesn't return cost; look the generation up (it can take a few seconds to appear).
+  if (!res.generation_id) return;
+  for (let i = 0; i < 4; i++) {
+    await sleep(1500 * (i + 1));
+    try {
+      const g = await api(`/api/generation?id=${encodeURIComponent(res.generation_id)}`);
+      if (typeof g.total_cost === "number") {
+        $("costStat").innerHTML = `<span class="muted">Cost:</span> <b>${esc(money(g.total_cost, g.total_cost < 0.001 ? 6 : 4))}</b>`;
+        const h = store.get("history", []);
+        if (h[0]?.model === m.id) { h[0].cost = g.total_cost; store.set("history", h); renderHistory(); }
+        return;
+      }
+    } catch {}
+  }
+  $("costStat").innerHTML = `<span class="muted">Cost:</span> <b>~${esc(money(est, 6))} (estimate)</b>`;
+}
+
+async function runVideo(m, payload, t0) {
+  const job = await post("/api/video", payload);
+  if (!job.id) throw new Error("No job id returned: " + JSON.stringify(job).slice(0, 300));
+  const deadline = Date.now() + 20 * 60 * 1000;
+  let st = job;
+  while (!["completed", "failed", "cancelled", "expired"].includes(st.status)) {
+    if (Date.now() > deadline) throw new Error(`Still not finished after 20 minutes (job ${job.id}).`);
+    const secs = Math.round((performance.now() - t0) / 1000);
+    $("output").textContent = `Generating video… ${st.status_detail || st.status || "pending"}`
+      + (st.progress != null ? ` (${st.progress}%)` : "") + ` · ${secs} s elapsed`;
+    await sleep(8000);
+    try { st = await api(`/api/video/${encodeURIComponent(job.id)}`); }
+    catch (e) { if (!/429/.test(e.message)) throw e; await sleep(10000); }
+  }
+  if (st.status !== "completed") throw new Error(`Video ${st.status}: ${st.error || "no details"}`);
+  const src = st.urls?.[0] || `/api/video/${encodeURIComponent(job.id)}/content`;
+  $("output").className = "";
+  $("output").innerHTML = `<video controls autoplay muted playsinline src="${esc(src)}"></video>`
+    + `<div class="small"><a href="${esc(src)}" target="_blank">Open video</a></div>`;
+  const cost = typeof st.usage?.cost === "number" ? st.usage.cost : null;
+  finish(m, { stats: [["Length", payload.duration ? payload.duration + " s" : "default"], ["Resolution", payload.resolution || "default"]],
+    cost, ms: Math.round(performance.now() - t0), out: `[video] ${payload.prompt}`, raw: st });
+}
+
+// ---------- History ----------
+function addHistory(row) {
+  const h = store.get("history", []);
+  h.unshift(row);
+  store.set("history", h.slice(0, 50));
+  renderHistory();
+}
+function renderHistory() {
+  const h = store.get("history", []);
+  $("histBody").innerHTML = h.map(r => `<tr><td class="muted">${esc(r.t)}</td><td>${esc(r.cat)}</td><td class="mid">${esc(r.model)}</td>
+    <td class="num">${r.inTok ?? "—"}</td><td class="num">${r.outTok ?? "—"}</td>
+    <td class="num">${r.cost != null ? money(r.cost, r.cost < 0.001 ? 6 : 4) : "—"}</td>
+    <td class="num">${(r.ms / 1000).toFixed(1)} s</td>
+    <td class="small">${esc((r.out || "").slice(0, 140))}${(r.out || "").length > 140 ? "…" : ""}</td></tr>`).join("")
+    || `<tr><td colspan="8" class="muted">Runs you make will be listed here so you can compare cost, speed and output.</td></tr>`;
+}
+$("clearHist").addEventListener("click", () => { store.set("history", []); renderHistory(); });
+
+// ---------- Credit ----------
+async function loadCredit() {
+  try {
+    const k = await api("/api/key");
+    if (k.limit != null) {
+      const left = k.limit_remaining ?? (k.limit - k.usage);
+      $("credit").innerHTML = `Key OK · <b>${money(left, 2)}</b> left of ${money(k.limit, 2)}`;
+    } else {
+      $("credit").innerHTML = `Key OK · used ${money(k.usage, 2)} (no limit)`;
+    }
+  } catch (e) {
+    $("credit").innerHTML = `<span class="err">Key problem: ${esc(e.message)}</span>`;
+  }
+}
+
+// ---------- Start ----------
+(async () => {
+  renderHistory();
+  loadCredit();
+  setCategory(store.get("cat", "text"));
+  try {
+    // Video and speech metadata (durations, resolutions, per-second prices, voices) are optional extras.
+    const [models, video, speech] = await Promise.all([
+      api("/api/models"),
+      api("/api/videomodels").catch(() => []),
+      api("/api/speechmodels").catch(() => []),
+    ]);
+    state.models = models;
+    video.forEach(v => { state.video[v.id] = v; });
+    speech.forEach(s => {
+      const outs = [...(s.output_modalities || []), ...(s.endpoints || []).flatMap(e => e.output_modalities || [])];
+      const sp = outs.map(o => o.supported_parameters || {});
+      const uniq = a => [...new Set(a)];
+      state.speech[s.id] = {
+        voices: uniq(sp.flatMap(p => p.voice?.values || [])),
+        formats: uniq(sp.flatMap(p => p.response_format?.values || [])),
+      };
+    });
+    renderModelSelect();
+    renderHF();
+  } catch (e) {
+    $("modelNote").innerHTML = `<span class="err">Could not load OpenRouter models: ${esc(e.message)}</span>`;
+  }
+})();
+</script>
+</body>
+</html>
