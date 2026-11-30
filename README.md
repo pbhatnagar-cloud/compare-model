@@ -80,3 +80,7 @@ The browser only calls these routes on the local server, which forwards them to 
 | `POST /api/images` | Image generation and editing |
 | `POST /api/speech` | Text-to-speech; returns the audio as base64 JSON |
 | `POST /api/video`, `GET /api/video/<id>`, `GET /api/video/<id>/content` | Start a video job, check it, download the file |
+
+## License
+
+MIT. See [LICENSE](LICENSE).
