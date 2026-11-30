@@ -53,6 +53,23 @@ Estimates are only for comparing models. The real cost OpenRouter charged is sho
 - Speech runs don't. The app looks the cost up from OpenRouter's generation record a few seconds after the run.
 - Video models priced by tokens (such as Seedance) have no per-second price. They show "token-priced" and are hidden while the budget filter is on.
 
+## Comparing models
+
+Compare up to 3 models side by side:
+
+1. Pick the first model in the tester.
+2. Click **+ Add a model to compare** (up to twice), or click **+ compare** next to a match in the Hugging Face table.
+3. Click **Run all 2** or **Run all 3**.
+
+Every model gets the same prompt, file, system prompt and max tokens, and they run at the same time. Results appear in the full-width **Comparison** section, one column per model, each with its output, tokens, cost and time. The fastest and cheapest results are tagged. A model that fails shows its error in its own column without stopping the others. Each model's run is also saved to the run history.
+
+Type-specific settings:
+
+- **Text-to-Speech:** each model has its own voice picker, since voices differ by model. Only a single result plays automatically.
+- **Text-to-Video:** the length and resolution pickers follow the first model. Each other model uses the nearest length it supports, and the same resolution if it supports it, otherwise its default.
+
+The models chosen for comparison are remembered per tab in your browser.
+
 ## Notes
 
 - Hugging Face and OpenRouter lists are cached for 15 minutes. Restart the server to refresh them sooner.

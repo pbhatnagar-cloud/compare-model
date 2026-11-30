@@ -70,10 +70,17 @@
   button.ghost { background: transparent; color: var(--text); border: 1px solid var(--border); border-radius: 6px;
     padding: 6px 12px; font: inherit; cursor: pointer; }
   button.ghost.rec { color: var(--bad); border-color: var(--bad); }
-  #output { white-space: pre-wrap; background: var(--code); border-radius: 8px; padding: 10px; min-height: 120px;
+  .output { white-space: pre-wrap; background: var(--code); border-radius: 8px; padding: 10px; min-height: 120px;
     margin-top: 6px; overflow-wrap: anywhere; }
-  #output img, #output video { max-width: 100%; border-radius: 6px; display: block; margin-top: 8px; }
-  #output audio { width: 100%; margin-top: 8px; }
+  .output img, .output video { max-width: 100%; border-radius: 6px; display: block; margin-top: 8px; }
+  .output audio { width: 100%; margin-top: 8px; }
+  .results.cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; }
+  .cols .output { max-height: 60vh; overflow: auto; }
+  .col { min-width: 0; border: 1px solid var(--border); border-radius: 8px; padding: 10px; }
+  .colHead { font-weight: 600; word-break: break-all; display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+  .badge.best { background: var(--soft); color: var(--accent); }
+  .slot { margin-top: 6px; }
+  button.tiny { padding: 0 8px; font-size: 11px; border-radius: 999px; margin-left: 4px; }
   .err { color: var(--bad); }
   .stats { display: flex; gap: 14px; flex-wrap: wrap; margin-top: 8px; font-size: 13px; }
   .stats b { font-variant-numeric: tabular-nums; }
@@ -137,6 +144,14 @@
     <div class="field">
       <label for="model">Model <span id="modelCount" class="muted small" style="font-weight:normal"></span></label>
       <select id="model" style="width:100%"></select>
+      <div id="voiceField" class="hide slot row">
+        <span class="muted small">Voice</span><select id="voiceSel" style="flex:1; min-width:0"></select>
+      </div>
+      <div id="compareSlots"></div>
+      <div class="row" style="margin-top:6px">
+        <button class="ghost" id="addCompare" type="button">+ Add a model to compare</button>
+        <span id="compareMsg" class="muted small">Compare up to 3 models with the same input and settings.</span>
+      </div>
     </div>
     <div id="prices" class="prices"></div>
     <div id="modelNote" class="muted small" style="margin-top:6px"></div>
@@ -163,11 +178,6 @@
       <div id="preview"></div>
     </div>
 
-    <div class="field hide" id="voiceField">
-      <label for="voiceSel">Voice</label>
-      <select id="voiceSel" style="width:100%"></select>
-    </div>
-
     <div class="field hide" id="videoField">
       <div class="row">
         <label for="vidDur">Length</label><select id="vidDur"></select>
@@ -192,11 +202,16 @@
 
     <div class="field">
       <label>Output</label>
-      <div id="output" class="muted">Output will appear here.</div>
-      <div id="stats" class="stats"></div>
-      <details id="reasoningBox" class="hide"><summary class="small">Model reasoning</summary><pre id="reasoning"></pre></details>
-      <details><summary class="small">Raw response</summary><pre id="raw"></pre></details>
+      <div id="results"><div class="output muted">Output will appear here.</div></div>
     </div>
+  </section>
+
+  <section class="panel history hide" id="comparePanel">
+    <div class="row spread">
+      <h2>Comparison</h2>
+      <span class="muted small" id="compareInfo"></span>
+    </div>
+    <div id="compareResults" class="results cols"></div>
   </section>
 
   <section class="panel history">
@@ -246,7 +261,7 @@ const CATS = {
 const IMG_TOKENS = 1290, AUDIO_TOK_PER_MIN = 32 * 60;
 
 const $ = id => document.getElementById(id);
-const state = { cat: "text", models: [], fileData: null, hf: [], video: {}, speech: {} };
+const state = { cat: "text", models: [], fileData: null, hf: [], video: {}, speech: {}, compare: [] };
 const C = () => CATS[state.cat];
 
 const store = {
@@ -387,6 +402,7 @@ function renderModelSelect(preferId) {
   if (list.some(m => m.id === prev)) sel.value = prev;
   $("modelCount").textContent = `(${list.length} available, cheapest first)`;
   renderPrices();
+  renderCompareSlots();
 }
 
 function renderPrices() {
@@ -564,6 +580,7 @@ function renderHF() {
       const ok = inCategory(match.model, state.cat);
       const over = !withinBudget(match.model, state.cat);
       badge = `<span class="badge ${match.kind}" data-pick="${esc(match.model.id)}" title="Load ${esc(match.model.id)}">${match.kind}: ${esc(match.model.id)}</span>`
+            + (ok ? `<button class="ghost tiny" data-add="${esc(match.model.id)}" title="Add to comparison">+ compare</button>` : "")
             + (over ? ` <span class="badge over">over budget</span>` : "")
             + (!ok ? ` <span class="badge none">different type</span>` : "");
     }
@@ -575,6 +592,8 @@ function renderHF() {
 }
 
 $("hfBody").addEventListener("click", e => {
+  const add = e.target.closest("[data-add]")?.dataset.add;
+  if (add) { addCompare(add); $("compareSlots").scrollIntoView({ behavior: "smooth", block: "center" }); return; }
   const id = e.target.closest("[data-pick]")?.dataset.pick;
   if (!id) return;
   const m = state.models.find(x => x.id === id);
@@ -592,6 +611,10 @@ $("tabs").innerHTML = Object.entries(CATS).map(([k, c]) => `<button data-cat="${
 function setCategory(cat) {
   if (!CATS[cat]) cat = "text"; // older saved categories
   state.cat = cat;
+  state.compare = store.get("compare:" + cat, []).slice(0, 2);
+  compareMsg();
+  $("comparePanel").classList.add("hide");
+  $("results").innerHTML = `<div class="output muted">Output will appear here.</div>`;
   document.querySelectorAll("#tabs button").forEach(b => b.classList.toggle("active", b.dataset.cat === cat));
   const c = CATS[cat];
   $("hfTitle").textContent = `Top on Hugging Face: ${c.title}`;
@@ -701,8 +724,8 @@ $("recBtn").addEventListener("click", async () => {
 });
 
 // ---------- Run ----------
-// Returns [endpoint, payload] for the selected model.
-function buildRequest(m) {
+// Returns [endpoint, payload] for one model. opts.voice is that model's voice (speech only).
+function buildRequest(m, opts = {}) {
   const c = C(), fd = state.fileData;
   const needImage = () => { if (!fd || fd.kind !== "image") throw new Error("Add an image first (upload or URL)."); };
   const needAudio = () => { if (!fd || fd.kind !== "audio") throw new Error("Add audio first (upload or record)."); };
@@ -715,16 +738,10 @@ function buildRequest(m) {
     const { formats } = speechInfo(m);
     const fmt = !formats.length || formats.includes("mp3") ? "mp3" : formats.includes("wav") ? "wav" : "pcm";
     const p = { model: m.id, input: prompt, response_format: fmt };
-    if ($("voiceSel").value) p.voice = $("voiceSel").value;
+    if (opts.voice) p.voice = opts.voice;
     return ["/api/speech", p];
   }
-  if (c.kind === "video") {
-    const p = { model: m.id, prompt };
-    const v = state.video[m.id] || {};
-    if (v.supported_durations?.length) p.duration = +$("vidDur").value;
-    if ($("vidRes").value) p.resolution = $("vidRes").value;
-    return ["/api/video", p];
-  }
+  if (c.kind === "video") return ["/api/video", { model: m.id, prompt, ...videoParamsFor(m) }];
   if (c.file === "image") needImage();
   if (c.kind === "image" && hasEP(m, "images")) {
     const p = { model: m.id, prompt, response_format: "b64_json" };
@@ -751,134 +768,191 @@ function buildRequest(m) {
   return ["/api/run", payload];
 }
 
+// Video length and resolution come from the first model's pickers; other models get the nearest value they support.
+function videoParamsFor(m) {
+  const v = state.video[m.id] || {}, p = {};
+  const want = +$("vidDur").value || 5, res = $("vidRes").value;
+  if (v.supported_durations?.length)
+    p.duration = v.supported_durations.reduce((a, b) => Math.abs(b - want) < Math.abs(a - want) ? b : a);
+  if (v.supported_resolutions?.length) p.resolution = v.supported_resolutions.includes(res) ? res : v.supported_resolutions[0];
+  return p;
+}
+
 const post = (path, body) => api(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
 const sleep = ms => new Promise(r => setTimeout(r, ms));
+const costText = c => c != null ? money(c, c < 0.001 ? 6 : 4) : "—";
+
+// One result column: output, stats, reasoning and raw response for one model.
+function makeCol(container, m, withHead) {
+  const el = document.createElement("div");
+  el.className = withHead ? "col" : "";
+  el.innerHTML = (withHead ? `<div class="colHead"><span>${esc(m.id)}</span></div><div class="muted small">${esc(priceLabel(m, true))}</div>` : "")
+    + `<div class="output muted">Waiting for response…</div><div class="stats"></div>`
+    + `<details class="hide rbox"><summary class="small">Model reasoning</summary><pre></pre></details>`
+    + `<details><summary class="small">Raw response</summary><pre class="raw"></pre></details>`;
+  container.append(el);
+  return { el, m, head: el.querySelector(".colHead"), out: el.querySelector(".output"), stats: el.querySelector(".stats"),
+           rbox: el.querySelector(".rbox"), raw: el.querySelector(".raw"), result: null };
+}
+function colError(col, msg) {
+  col.out.className = "output";
+  col.out.innerHTML = `<span class="err">${esc(msg)}</span>`;
+}
 
 $("runBtn").addEventListener("click", async () => {
-  const m = state.models.find(x => x.id === $("model").value);
-  if (!m) return;
-  let path, payload;
-  try { [path, payload] = buildRequest(m); }
-  catch (e) { $("output").innerHTML = `<span class="err">${esc(e.message)}</span>`; return; }
-  $("runBtn").disabled = true;
-  $("runStatus").textContent = `Running ${m.id}…`;
-  $("output").className = "muted"; $("output").textContent = "Waiting for response…";
-  $("stats").innerHTML = ""; $("raw").textContent = ""; $("reasoningBox").classList.add("hide");
-  const t0 = performance.now();
-  try {
-    if (path === "/api/video") await runVideo(m, payload, t0);
-    else {
-      const res = await post(path, payload);
-      if (path === "/api/speech") await showSpeech(m, payload, res, performance.now() - t0);
-      else if (path === "/api/images") showImages(m, res, performance.now() - t0);
-      else showResult(m, res, performance.now() - t0);
-    }
-  } catch (e) {
-    $("output").className = "";
-    $("output").innerHTML = `<span class="err">${esc(e.message)}</span>`;
-    $("runStatus").textContent = "";
-  } finally {
-    $("runBtn").disabled = false;
-    loadCredit();
+  // The main model plus any compare slots, without duplicates.
+  const seen = new Set();
+  const entries = [{ id: $("model").value, voice: $("voiceSel").value }, ...state.compare.map((id, i) => ({ id, voice: slotVoice(i) }))]
+    .filter(e => e.id && !seen.has(e.id) && seen.add(e.id))
+    .map(e => ({ ...e, m: state.models.find(x => x.id === e.id) }))
+    .filter(e => e.m);
+  if (!entries.length) return;
+  try { entries.forEach(e => { e.req = buildRequest(e.m, e); }); }
+  catch (err) { $("results").innerHTML = `<div class="output"><span class="err">${esc(err.message)}</span></div>`; return; }
+
+  const multi = entries.length > 1;
+  $("comparePanel").classList.toggle("hide", !multi);
+  $("compareResults").innerHTML = "";
+  $("results").innerHTML = multi ? `<div class="output muted">Comparing ${entries.length} models. Results are in the Comparison section below.</div>` : "";
+  const box = multi ? $("compareResults") : $("results");
+  entries.forEach(e => { e.col = makeCol(box, e.m, multi); });
+  if (multi) {
+    const prompt = $("prompt").value.trim() || $("prompt").placeholder;
+    $("compareInfo").textContent = `${C().title} · "${prompt.slice(0, 80)}${prompt.length > 80 ? "…" : ""}"`;
+    $("comparePanel").scrollIntoView({ behavior: "smooth", block: "start" });
   }
+  $("runBtn").disabled = true;
+  $("runStatus").textContent = multi ? `Running ${entries.length} models…` : `Running ${entries[0].m.id}…`;
+  let done = 0;
+  await Promise.allSettled(entries.map(async e => {
+    const t0 = performance.now();
+    try { await runOne(e.col, e.req, t0); }
+    catch (err) { colError(e.col, err.message); }
+    done++;
+    if (multi && done < entries.length) $("runStatus").textContent = `${done} of ${entries.length} done…`;
+  }));
+  if (multi) markBest(entries.map(e => e.col));
+  $("runStatus").textContent = "";
+  $("runBtn").disabled = false;
+  loadCredit();
 });
 
-function showResult(m, res, clientMs) {
+async function runOne(col, [path, payload], t0) {
+  if (path === "/api/video") return runVideo(col, payload, t0);
+  const res = await post(path, payload);
+  const ms = performance.now() - t0;
+  if (path === "/api/speech") return showSpeech(col, payload, res, ms);
+  if (path === "/api/images") return showImages(col, res, ms);
+  return showResult(col, res, ms);
+}
+
+// Tag the fastest and cheapest successful result.
+function markBest(cols) {
+  const ok = cols.filter(c => c.result);
+  if (ok.length < 2) return;
+  const tag = (c, label) => c.head.insertAdjacentHTML("beforeend", `<span class="badge best">${label}</span>`);
+  tag(ok.reduce((a, b) => b.result.ms < a.result.ms ? b : a), "fastest");
+  const priced = ok.filter(c => c.result.cost != null);
+  if (priced.length >= 2) tag(priced.reduce((a, b) => b.result.cost < a.result.cost ? b : a), "cheapest");
+}
+
+function setStats(col, list) {
+  col.stats.innerHTML = list.map(([k, v]) => `<span${k === "Cost" ? ' class="costStat"' : ""}><span class="muted">${k}:</span> <b>${esc(v)}</b></span>`).join("");
+}
+
+function showResult(col, res, clientMs) {
+  const m = col.m;
   const choice = res.choices?.[0] || {};
   const msg = choice.message || {};
-  const text = typeof res.text === "string" ? res.text // /audio/transcriptions response
+  const text = (typeof res.text === "string" ? res.text // /audio/transcriptions response
              : typeof msg.content === "string" ? msg.content
-             : Array.isArray(msg.content) ? msg.content.map(p => p.text || "").join("") : "";
+             : Array.isArray(msg.content) ? msg.content.map(p => p.text || "").join("") : "").trim();
   const images = (msg.images || []).map(i => i.image_url?.url).filter(Boolean);
   const audio = msg.audio?.data ? `data:audio/${msg.audio.format || "wav"};base64,${msg.audio.data}` : null;
   const spoken = !text && msg.audio?.transcript ? msg.audio.transcript : "";
-  const out = $("output");
-  out.className = "";
+  const out = col.out;
+  out.className = "output";
   out.innerHTML = esc(text || spoken || (images.length || audio ? "" : "(empty response)"))
     + images.map(u => `<img src="${u}" alt="generated image">`).join("")
     + (audio ? `<audio controls src="${audio}"></audio>` : "");
   if (!text && !images.length && choice.finish_reason === "length")
     out.innerHTML += `<div class="err">Hit the max token limit before any output. Raise "Max output tokens".</div>`;
   const reasoning = msg.reasoning || (msg.reasoning_details || []).map(r => r.text || r.summary || "").join("\n");
-  if (reasoning) { $("reasoning").textContent = reasoning; $("reasoningBox").classList.remove("hide"); }
+  if (reasoning) { col.rbox.querySelector("pre").textContent = reasoning; col.rbox.classList.remove("hide"); }
 
   const u = res.usage || {};
   const rTok = u.completion_tokens_details?.reasoning_tokens;
   const cost = typeof u.cost === "number" ? u.cost : null;
   const ms = res._latency_ms ?? Math.round(clientMs);
-  $("stats").innerHTML = [
+  setStats(col, [
     ...(u.seconds != null ? [["Audio", u.seconds.toFixed(1) + " s"]] : []),
     ["Input tokens", u.prompt_tokens ?? u.input_tokens ?? "—"],
     ["Output tokens", (u.completion_tokens ?? u.output_tokens ?? "—") + (rTok ? ` (${rTok} reasoning)` : "")],
-    ["Cost", cost != null ? money(cost, cost < 0.001 ? 6 : 4) : "—"],
+    ["Cost", costText(cost)],
     ["Time", (ms / 1000).toFixed(1) + " s"],
     ["Stop reason", choice.finish_reason || "—"],
     ["Served by", res.provider || "—"],
-  ].map(([k, v]) => `<span><span class="muted">${k}:</span> <b>${esc(v)}</b></span>`).join("");
+  ]);
   const rawCopy = JSON.parse(JSON.stringify(res));
   (rawCopy.choices?.[0]?.message?.images || []).forEach(i => { if (i.image_url) i.image_url.url = i.image_url.url.slice(0, 60) + "…"; });
   const ra = rawCopy.choices?.[0]?.message?.audio;
   if (ra?.data) ra.data = ra.data.slice(0, 60) + "…";
-  $("raw").textContent = JSON.stringify(rawCopy, null, 2);
-  $("runStatus").textContent = "";
-
-  addHistory({
-    t: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
-    cat: CATS[state.cat].title, model: m.id,
-    inTok: u.prompt_tokens ?? u.input_tokens, outTok: u.completion_tokens ?? u.output_tokens, cost, ms,
-    out: (images.length ? `[${images.length} image${images.length > 1 ? "s" : ""}] ` : "") + (audio ? "[audio] " : "") + (text || spoken),
-  });
+  col.raw.textContent = JSON.stringify(rawCopy, null, 2);
+  col.result = { cost, ms };
+  addHistory({ model: m.id, inTok: u.prompt_tokens ?? u.input_tokens, outTok: u.completion_tokens ?? u.output_tokens, cost, ms,
+    out: (images.length ? `[${images.length} image${images.length > 1 ? "s" : ""}] ` : "") + (audio ? "[audio] " : "") + (text || spoken) });
 }
 
-// Shared stats line + history row for the image, speech and video endpoints.
-function finish(m, { stats, cost, ms, inTok, outTok, out, raw }) {
-  $("stats").innerHTML = [...stats, ["Cost", cost != null ? money(cost, cost < 0.001 ? 6 : 4) : "—"], ["Time", (ms / 1000).toFixed(1) + " s"]]
-    .map(([k, v]) => `<span id="${k === "Cost" ? "costStat" : ""}"><span class="muted">${k}:</span> <b>${esc(v)}</b></span>`).join("");
-  $("raw").textContent = JSON.stringify(raw, null, 2);
-  $("runStatus").textContent = "";
-  addHistory({ t: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
-    cat: C().title, model: m.id, inTok, outTok, cost, ms, out });
+// Shared stats line + history row for the image, speech and video endpoints. Returns the history row id.
+function finish(col, { stats, cost, ms, inTok, outTok, out, raw }) {
+  setStats(col, [...stats, ["Cost", costText(cost)], ["Time", (ms / 1000).toFixed(1) + " s"]]);
+  col.raw.textContent = JSON.stringify(raw, null, 2);
+  col.result = { cost, ms };
+  return addHistory({ model: col.m.id, inTok, outTok, cost, ms, out });
 }
 
-function showImages(m, res, clientMs) {
+function showImages(col, res, clientMs) {
   const imgs = (res.data || []).map(d => d.url || (d.b64_json ? `data:${d.media_type || "image/png"};base64,${d.b64_json}` : null)).filter(Boolean);
-  $("output").className = "";
-  $("output").innerHTML = imgs.map(u => `<img src="${esc(u)}" alt="generated image">`).join("") || "(no image returned)";
+  col.out.className = "output";
+  col.out.innerHTML = imgs.map(u => `<img src="${esc(u)}" alt="generated image">`).join("") || "(no image returned)";
   const u = res.usage || {};
   const raw = JSON.parse(JSON.stringify(res));
   (raw.data || []).forEach(d => { if (d.b64_json) d.b64_json = d.b64_json.slice(0, 60) + "…"; });
-  finish(m, { stats: [["Images", imgs.length], ["Output tokens", u.completion_tokens ?? "—"]],
+  finish(col, { stats: [["Images", imgs.length], ["Output tokens", u.completion_tokens ?? "—"]],
     cost: typeof u.cost === "number" ? u.cost : null, ms: res._latency_ms ?? Math.round(clientMs),
     inTok: u.prompt_tokens, outTok: u.completion_tokens, out: `[${imgs.length} image${imgs.length === 1 ? "" : "s"}]`, raw });
 }
 
-async function showSpeech(m, payload, res, clientMs) {
+async function showSpeech(col, payload, res, clientMs) {
   const src = res.url || `data:${res.mime};base64,${res.audio_b64}`;
-  $("output").className = "";
-  $("output").innerHTML = `<audio controls autoplay src="${esc(src)}"></audio>`;
-  const est = speechPer1k(m) * payload.input.length / 1000;
+  col.out.className = "output";
+  // Only autoplay a single result; several voices at once would talk over each other.
+  col.out.innerHTML = `<audio controls ${state.compare.length ? "" : "autoplay"} src="${esc(src)}"></audio>`;
+  const est = speechPer1k(col.m) * payload.input.length / 1000;
   const raw = { ...res, audio_b64: res.audio_b64 ? res.audio_b64.slice(0, 60) + "…" : undefined };
-  finish(m, { stats: [["Characters", payload.input.length], ["Voice", payload.voice || "default"], ["Audio", res.bytes ? (res.bytes / 1024).toFixed(0) + " KB " + res.mime : "—"]],
+  const rowId = finish(col, { stats: [["Characters", payload.input.length], ["Voice", payload.voice || "default"], ["Audio", res.bytes ? (res.bytes / 1024).toFixed(0) + " KB " + res.mime : "—"]],
     cost: null, ms: res._latency_ms ?? Math.round(clientMs), out: `[audio] ${payload.input}`, raw });
-  $("costStat").innerHTML = `<span class="muted">Cost:</span> <b>~${esc(money(est, 6))} (est., checking…)</b>`;
+  const costEl = col.stats.querySelector(".costStat");
+  costEl.innerHTML = `<span class="muted">Cost:</span> <b>~${esc(money(est, 6))} (est., checking…)</b>`;
   // The speech endpoint doesn't return cost; look the generation up (it can take a few seconds to appear).
-  if (!res.generation_id) return;
-  for (let i = 0; i < 4; i++) {
-    await sleep(1500 * (i + 1));
-    try {
-      const g = await api(`/api/generation?id=${encodeURIComponent(res.generation_id)}`);
-      if (typeof g.total_cost === "number") {
-        $("costStat").innerHTML = `<span class="muted">Cost:</span> <b>${esc(money(g.total_cost, g.total_cost < 0.001 ? 6 : 4))}</b>`;
-        const h = store.get("history", []);
-        if (h[0]?.model === m.id) { h[0].cost = g.total_cost; store.set("history", h); renderHistory(); }
-        return;
-      }
-    } catch {}
+  if (res.generation_id) {
+    for (let i = 0; i < 4; i++) {
+      await sleep(1500 * (i + 1));
+      try {
+        const g = await api(`/api/generation?id=${encodeURIComponent(res.generation_id)}`);
+        if (typeof g.total_cost === "number") {
+          costEl.innerHTML = `<span class="muted">Cost:</span> <b>${esc(costText(g.total_cost))}</b>`;
+          col.result.cost = g.total_cost;
+          updateHistory(rowId, { cost: g.total_cost });
+          return;
+        }
+      } catch {}
+    }
   }
-  $("costStat").innerHTML = `<span class="muted">Cost:</span> <b>~${esc(money(est, 6))} (estimate)</b>`;
+  costEl.innerHTML = `<span class="muted">Cost:</span> <b>~${esc(money(est, 6))} (estimate)</b>`;
 }
 
-async function runVideo(m, payload, t0) {
+async function runVideo(col, payload, t0) {
   const job = await post("/api/video", payload);
   if (!job.id) throw new Error("No job id returned: " + JSON.stringify(job).slice(0, 300));
   const deadline = Date.now() + 20 * 60 * 1000;
@@ -886,7 +960,7 @@ async function runVideo(m, payload, t0) {
   while (!["completed", "failed", "cancelled", "expired"].includes(st.status)) {
     if (Date.now() > deadline) throw new Error(`Still not finished after 20 minutes (job ${job.id}).`);
     const secs = Math.round((performance.now() - t0) / 1000);
-    $("output").textContent = `Generating video… ${st.status_detail || st.status || "pending"}`
+    col.out.textContent = `Generating video… ${st.status_detail || st.status || "pending"}`
       + (st.progress != null ? ` (${st.progress}%)` : "") + ` · ${secs} s elapsed`;
     await sleep(8000);
     try { st = await api(`/api/video/${encodeURIComponent(job.id)}`); }
@@ -894,20 +968,85 @@ async function runVideo(m, payload, t0) {
   }
   if (st.status !== "completed") throw new Error(`Video ${st.status}: ${st.error || "no details"}`);
   const src = st.urls?.[0] || `/api/video/${encodeURIComponent(job.id)}/content`;
-  $("output").className = "";
-  $("output").innerHTML = `<video controls autoplay muted playsinline src="${esc(src)}"></video>`
+  col.out.className = "output";
+  col.out.innerHTML = `<video controls autoplay muted playsinline src="${esc(src)}"></video>`
     + `<div class="small"><a href="${esc(src)}" target="_blank">Open video</a></div>`;
   const cost = typeof st.usage?.cost === "number" ? st.usage.cost : null;
-  finish(m, { stats: [["Length", payload.duration ? payload.duration + " s" : "default"], ["Resolution", payload.resolution || "default"]],
+  finish(col, { stats: [["Length", payload.duration ? payload.duration + " s" : "default"], ["Resolution", payload.resolution || "default"]],
     cost, ms: Math.round(performance.now() - t0), out: `[video] ${payload.prompt}`, raw: st });
 }
+
+// ---------- Compare slots ----------
+// Up to two extra models per category, saved in local storage.
+function modelOptions(list, selected) {
+  const ids = new Set(list.map(m => m.id));
+  const extra = selected && !ids.has(selected) ? state.models.filter(m => m.id === selected) : []; // keep a pick hidden by the budget filter
+  return [...extra, ...list].map(m => `<option value="${esc(m.id)}"${m.id === selected ? " selected" : ""}>${esc(m.id)}${isSTT(m) ? " [transcription]" : ""} — ${priceLabel(m, true)}</option>`).join("");
+}
+function voiceOptions(m, selected) {
+  const { voices } = speechInfo(m);
+  if (!voices.length) return `<option value="">Default voice</option>`;
+  const pick = voices.includes(selected) ? selected : store.get("voice:" + m.id, voices[0]);
+  return voices.map(v => `<option${v === pick ? " selected" : ""}>${esc(v)}</option>`).join("");
+}
+function renderCompareSlots() {
+  const list = categoryModels();
+  const speech = C().kind === "speech";
+  const prevVoices = [...document.querySelectorAll("#compareSlots .cmpVoice")].map(s => s.value);
+  $("compareSlots").innerHTML = state.compare.map((id, i) => {
+    const m = state.models.find(x => x.id === id);
+    return `<div class="row slot" data-slot="${i}">
+      <span class="muted small">vs</span>
+      <select class="cmpModel" style="flex:1; min-width:0">${modelOptions(list, id)}</select>
+      ${speech && m ? `<select class="cmpVoice" style="max-width:40%">${voiceOptions(m, prevVoices[i])}</select>` : ""}
+      <button class="ghost" type="button" data-remove="${i}" title="Remove from comparison">✕</button></div>`;
+  }).join("");
+  $("addCompare").classList.toggle("hide", state.compare.length >= 2);
+  $("runBtn").textContent = state.compare.length ? `Run all ${state.compare.length + 1}` : "Run";
+}
+const slotVoice = i => document.querySelector(`#compareSlots [data-slot="${i}"] .cmpVoice`)?.value || "";
+function saveCompare() { store.set("compare:" + state.cat, state.compare); renderCompareSlots(); }
+function compareMsg(text) { $("compareMsg").textContent = text || "Compare up to 3 models with the same input and settings."; }
+
+function addCompare(id) {
+  const taken = [$("model").value, ...state.compare];
+  if (!id) id = categoryModels().find(m => !taken.includes(m.id))?.id;
+  if (!id) return compareMsg("No other models available. Untick the budget filter to see more.");
+  if (taken.includes(id)) return compareMsg(`${id} is already selected.`);
+  if (state.compare.length >= 2) return compareMsg("You can compare up to 3 models. Remove one first.");
+  state.compare.push(id);
+  compareMsg();
+  saveCompare();
+}
+$("addCompare").addEventListener("click", () => addCompare());
+$("compareSlots").addEventListener("change", e => {
+  const slot = e.target.closest("[data-slot]");
+  if (!slot) return;
+  const i = +slot.dataset.slot;
+  if (e.target.classList.contains("cmpModel")) { state.compare[i] = e.target.value; saveCompare(); }
+  if (e.target.classList.contains("cmpVoice")) store.set("voice:" + state.compare[i], e.target.value);
+});
+$("compareSlots").addEventListener("click", e => {
+  const i = e.target.dataset.remove;
+  if (i == null) return;
+  state.compare.splice(+i, 1);
+  compareMsg();
+  saveCompare();
+});
 
 // ---------- History ----------
 function addHistory(row) {
   const h = store.get("history", []);
-  h.unshift(row);
+  const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  h.unshift({ id, t: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }), cat: C().title, ...row });
   store.set("history", h.slice(0, 50));
   renderHistory();
+  return id;
+}
+function updateHistory(id, fields) {
+  const h = store.get("history", []);
+  const row = h.find(r => r.id === id);
+  if (row) { Object.assign(row, fields); store.set("history", h); renderHistory(); }
 }
 function renderHistory() {
   const h = store.get("history", []);
